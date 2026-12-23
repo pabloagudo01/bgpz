@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test-${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+          - name: macos-arm64
+            os: macos-15
+          - name: windows-x64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux build + tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y liblzma-dev pkg-config
+          ./build.sh
+          python3 tests/adversarial.py
+          python3 tests/fuzz.py
+          python3 tests/real_slice.py
+
+      - name: macOS build + tests
+        if: runner.os == 'macOS'
+        env:
+          PKG_CONFIG_PATH: /opt/homebrew/opt/xz/lib/pkgconfig:/opt/homebrew/lib/pkgconfig
+        run: |
+          brew install xz pkg-config
+          CXX=c++ ./build.sh
+          python3 tests/adversarial.py
+          python3 tests/fuzz.py
+          python3 tests/real_slice.py
+
+      - name: Windows build + tests (MSYS2 MINGW64)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-xz mingw-w64-x86_64-python
+
+      - name: Windows test commands
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          CXX=g++ ./build.sh
+          python tests/adversarial.py
+          python tests/fuzz.py
+          python tests/real_slice.py

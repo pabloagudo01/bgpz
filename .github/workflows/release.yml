@@ -1,0 +1,104 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build-${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-latest
+          - name: macos-arm64
+            os: macos-15
+          - name: windows-x64
+            os: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux build, test, package
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y liblzma-dev pkg-config
+          ./build.sh
+          python3 tests/adversarial.py
+          python3 tests/fuzz.py
+          python3 tests/real_slice.py
+          TAG="${GITHUB_REF_NAME:-v1.0.0}"
+          mkdir -p dist
+          tar -C bin -czf "dist/bgpz-${TAG}-linux-x64.tar.gz" bgpz
+
+      - name: macOS build, test, package
+        if: runner.os == 'macOS'
+        env:
+          PKG_CONFIG_PATH: /opt/homebrew/opt/xz/lib/pkgconfig:/opt/homebrew/lib/pkgconfig
+        run: |
+          brew install xz pkg-config
+          CXX=c++ ./build.sh
+          python3 tests/adversarial.py
+          python3 tests/fuzz.py
+          python3 tests/real_slice.py
+          TAG="${GITHUB_REF_NAME:-v1.0.0}"
+          mkdir -p dist
+          tar -C bin -czf "dist/bgpz-${TAG}-macos-arm64.tar.gz" bgpz
+
+      - name: Windows build + test (MSYS2 MINGW64)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-xz mingw-w64-x86_64-python zip
+
+      - name: Windows test + package
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          CXX=g++ ./build.sh
+          python tests/adversarial.py
+          python tests/fuzz.py
+          python tests/real_slice.py
+          TAG="${GITHUB_REF_NAME:-v1.0.0}"
+          mkdir -p dist/pkg
+          cp bin/bgpz.exe dist/pkg/
+          ldd bin/bgpz.exe | awk '/\/mingw64\/bin\// {print $3}' | sort -u | while read -r dll; do
+            if [ -f "$dll" ]; then cp "$dll" dist/pkg/; fi
+          done
+          (cd dist/pkg && zip -9 "../bgpz-${TAG}-windows-x64.zip" *)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        run: |
+          cd dist
+          ls -l
+          sha256sum *.tar.gz *.zip > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

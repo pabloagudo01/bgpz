@@ -1,0 +1,36 @@
+name: Commercial support / custom collectors & streaming MRT
+description: Paid or sponsored work on custom collectors, streaming MRT, or historical archive conversion
+title: "Commercial support / custom collectors & streaming MRT"
+labels: ["commercial-support"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template for commercial support, enterprise licensing, custom collectors, or streaming MRT work.
+        Do not include secrets, private topology, or personal data in a public issue. A maintainer will reply here to arrange a private channel if needed.
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Use case
+      description: Daily/monthly RIB volume, collector software, storage target, streaming vs batch.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Constraints
+      description: OS/architecture, memory limits, MRT record types (RIB, AddPath, UPDATE), timeline.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Request type
+      options:
+        - Commercial support / SLA
+        - Custom collector integration
+        - Streaming MRT encoder/decoder
+        - Enterprise licensing
+        - Benchmark evaluation on our archives
+    validations:
+      required: true
